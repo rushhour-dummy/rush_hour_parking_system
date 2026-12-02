@@ -6,8 +6,20 @@ import { useParkingStore } from '../parking.jsx';
 // add, rename and remove levels; add and remove spots. Spots with a car or a
 // reservation can't be removed (the server checks this too).
 
+/**
+ * @description Formats the hourly rate for display.
+ * @param {number | null | undefined} rate The hourly rate to format.
+ * @returns {string} The formatted rate, or an empty string if null or undefined.
+ * @example
+ * rateText(2.5); // '2.50'
+ * rateText(null); // ''
+ */
 const rateText = (rate) => (rate != null ? rate.toFixed(2) : '');
 
+/**
+ * @description Renders the parking lot management page.
+ * @returns {JSX.Element} The parking lot management page.
+ */
 export default function ManageLotPage() {
   const store = useParkingStore();
   const { floors, allSpots } = store;
@@ -16,6 +28,12 @@ export default function ManageLotPage() {
   const [picking, setPicking] = useState(null); // level code whose spots are being picked for removal
   const [picked, setPicked] = useState(() => new Set());
 
+  /**
+   * @description Returns the levels with their spots and free spot counts.
+   * @returns The levels with their spots and free spot counts.
+   * @example
+   * levels; // [{ code: 'A', name: 'Level A', spots: [...], free: 5 }, ...]
+   */
   const levels = useMemo(
     () =>
       floors.map((f) => {
@@ -25,9 +43,15 @@ export default function ManageLotPage() {
     [floors, allSpots]
   );
 
-  // Runs a change, shows the result, and closes the pop-up.
+  /**
+   * @description Runs an action, shows the result, and closes the pop-up.
+   * @param {() => Promise<any>} action The action to run.
+   * @param {(result: any) => string} done A function to format the success message.
+   * @returns {Promise<boolean | string>} True if the action succeeded, or an error message if it failed.
+   */
   async function run(action, done) {
-    try {
+    try { // Run the action and handle the result
+      // If the action succeeds, show the success message and close the dialog
       const r = await action();
       setNotice({ text: done(r) });
       setDialog(null);
@@ -37,10 +61,23 @@ export default function ManageLotPage() {
     }
   }
 
+  /**
+   * @description Starts or stops picking spots for removal.
+   * @param {string} code The level code to pick spots from.
+   * @example
+   * startPicking('A');
+   */
   function startPicking(code) {
     setPicking(picking === code ? null : code);
     setPicked(new Set());
   }
+
+  /**
+   * @description Toggles the selection of a spot for removal.
+   * @param {string} code The spot code to toggle.
+   * @example
+   * toggle('A1');
+   */
   function toggle(code) {
     setPicked((prev) => {
       const next = new Set(prev);
@@ -50,7 +87,7 @@ export default function ManageLotPage() {
     });
   }
 
-  return (
+  return ( // Render the manage lot page
     <div className="page-stack admin">
       <header className="page-header">
         <div>

@@ -7,6 +7,18 @@ import { useSettings } from '../settings.jsx';
 // time changes, cancellations, added time, check-ins and -outs, no-shows and
 // changes to the lot itself.
 
+/**
+ * @description Activity types available for filtering the activity log.
+ * Each type corresponds to a specific category of activity in the parking lot.
+ * The empty key represents all activity types.
+ * Used to populate the activity type filter dropdown.
+ * @constant {Array<{key: string, label: string}>} TYPES
+ * @property {string} key - The key used to filter activities by type.
+ * @property {string} label - The label displayed in the activity type filter dropdown.
+ * @example
+ * const activityTypeFilter = TYPES.find(type => type.key === 'reserved');
+ * console.log(activityTypeFilter.label); // Output: 'Reservations made'
+ */
 const TYPES = [
   { key: '', label: 'All activity' },
   { key: 'reserved', label: 'Reservations made' },
@@ -18,6 +30,24 @@ const TYPES = [
   { key: 'noshow', label: 'No-shows' },
   { key: 'lot', label: 'Lot changes' },
 ];
+
+/**
+ * @description Badge labels and CSS classes for each activity type.
+ * @constant {Object.<string, [string, string]>} BADGE
+ * @property {[string, string]} reserved - Badge for reservations.
+ * @property {[string, string]} edited - Badge for time changes.
+ * @property {[string, string]} time - Badge for time added.
+ * @property {[string, string]} cancelled - Badge for cancellations.
+ * @property {[string, string]} checkin - Badge for check-ins.
+ * @property {[string, string]} checkout - Badge for check-outs.
+ * @property {[string, string]} noshow - Badge for no-shows.
+ * @property {[string, string]} lot - Badge for lot changes.
+ * @property {[string, string]} other - Badge for other activities.
+ * @example
+ * const badge = BADGE.reserved;
+ * console.log(badge[0]); // Output: 'Reservation'
+ * console.log(badge[1]); // Output: 'badge-reserved'
+ */
 const BADGE = {
   reserved: ['Reservation', 'badge-reserved'],
   edited: ['Time change', 'badge-info'],
@@ -29,6 +59,17 @@ const BADGE = {
   lot: ['Lot', 'badge-neutral'],
   other: ['Other', 'badge-neutral'],
 };
+
+
+/**
+ * Time ranges available for filtering the activity log.
+ * @constant {Array<{key: string, label: string}>} RANGES
+ * @property {string} key - The key used to filter activities by time range.
+ * @property {string} label - The label displayed in the time range filter dropdown.
+ * @example
+ * const timeRangeFilter = RANGES.find(range => range.key === 'today');
+ * console.log(timeRangeFilter.label); // Output: 'Today'
+ */
 const RANGES = [
   { key: 'all', label: 'Any time' },
   { key: 'today', label: 'Today' },
@@ -36,6 +77,14 @@ const RANGES = [
   { key: '30d', label: 'Last 30 days' },
 ];
 
+/**
+ * @description Returns the ISO string representing the start of the time range for the given key.
+ * @param {string} key - The key of the time range.
+ * @returns {string} The ISO string representing the start of the time range.
+ * @example
+ * const start = rangeStart('today');
+ * console.log(start); // Output: '2024-06-05T00:00:00.000Z' (for today)
+ */
 function rangeStart(key) {
   if (key === 'today') {
     const d = new Date();
@@ -46,52 +95,82 @@ function rangeStart(key) {
   return '';
 }
 
+/**
+ * @description Formats hours as a readable string.
+ * @param {number} h - The number of hours to format.
+ * @returns {string} The formatted hours string.
+ */
 const hoursText = (h) => formatHours(h);
 
-// Turns the stored details into one readable line (times in the viewer's zone).
+/**
+ * @description Describes/Turns the stored details of an activity into one readable line.
+ * @param {Object} e - The activity entry.
+ * @param {string} tf - The time format to use for displaying times (in the viewer's zone).
+ * @returns {string} The readable description of the activity details.
+ */
 function describe(e, tf) {
-  const d = e.details;
-  if (!d) return '';
-  const t = (iso) => (iso ? formatTime(iso, tf) : 'none');
-  const parts = [];
-  if (d.customer && e.category === 'reserved') parts.push(`for ${d.customer}`);
-  if (Array.isArray(d.arrival)) {
-    if (d.arrival[0] !== d.arrival[1] && t(d.arrival[0]) !== t(d.arrival[1])) parts.push(`arrival ${t(d.arrival[0])} → ${t(d.arrival[1])}`);
-  } else if (d.arrival) parts.push(`arrives ${t(d.arrival)}`);
-  if (Array.isArray(d.hours)) {
-    if (d.hours[0] !== d.hours[1]) parts.push(`${hoursText(d.hours[0])} → ${hoursText(d.hours[1])}`);
-  } else if (d.hours) parts.push(hoursText(d.hours));
-  if (Array.isArray(d.fee) && d.fee[0] !== d.fee[1]) parts.push(`fee ${money(d.fee[0])} → ${money(d.fee[1])}`);
-  if (Array.isArray(d.paidUntil)) parts.push(`paid until ${d.paidUntil[0] ? `${t(d.paidUntil[0])} → ` : ''}${t(d.paidUntil[1])}`);
-  if (Array.isArray(d.level)) parts.push(`${d.level[0]} → ${d.level[1]}`);
-  else if (d.level) parts.push(d.level);
-  if (d.codes?.length) parts.push(d.codes.join(', '));
-  else if (d.spots) parts.push(`${d.spots} ${d.spots === 1 ? 'spot' : 'spots'}`);
-  if (d.changed?.length) {
-    const names = { hourlyRate: 'hourly rate', lotName: 'lot name', address: 'address' };
-    parts.push(d.changed.map((k) => names[k] ?? k).join(', '));
+  const d = e.details; // Get the details object from the activity entry.
+  if (!d) return ''; // Return an empty string if there are no details.
+  const t = (iso) => (iso ? formatTime(iso, tf) : 'none'); // Format ISO time strings or return 'none' if missing.
+  const parts = []; // Array to hold the parts of the readable description.
+  if (d.customer && e.category === 'reserved') parts.push(`for ${d.customer}`); // Add customer information for reserved activities.
+  if (Array.isArray(d.arrival)) { // Handle arrival time range.
+    if (d.arrival[0] !== d.arrival[1] && t(d.arrival[0]) !== t(d.arrival[1])) parts.push(`arrival ${t(d.arrival[0])} → ${t(d.arrival[1])}`); // Add arrival time range if different.
+  } else if (d.arrival) parts.push(`arrives ${t(d.arrival)}`); // Add single arrival time.
+  if (Array.isArray(d.hours)) { // Handle hours range.
+    if (d.hours[0] !== d.hours[1]) parts.push(`${hoursText(d.hours[0])} → ${hoursText(d.hours[1])}`); // Add hours range if different.
+  } else if (d.hours) parts.push(hoursText(d.hours)); // Add single hours value.
+  if (Array.isArray(d.fee) && d.fee[0] !== d.fee[1]) parts.push(`fee ${money(d.fee[0])} → ${money(d.fee[1])}`); // Add fee range if different.
+  if (Array.isArray(d.paidUntil)) parts.push(`paid until ${d.paidUntil[0] ? `${t(d.paidUntil[0])} → ` : ''}${t(d.paidUntil[1])}`); // Add paid until range.
+  if (Array.isArray(d.level)) parts.push(`${d.level[0]} → ${d.level[1]}`); // Add level range.
+  else if (d.level) parts.push(d.level); // Add single level value.
+  if (d.codes?.length) parts.push(d.codes.join(', ')); // Add codes list.
+  else if (d.spots) parts.push(`${d.spots} ${d.spots === 1 ? 'spot' : 'spots'}`); // Add spots count.
+  if (d.changed?.length) { // Handle changed fields.
+    const names = { hourlyRate: 'hourly rate', lotName: 'lot name', address: 'address' }; // Map field names to readable names.
+    parts.push(d.changed.map((k) => names[k] ?? k).join(', ')); // Add changed fields to the description.
   }
-  if (d.note) parts.push(d.note);
-  return parts.join(' · ');
+  if (d.note) parts.push(d.note); // Add note to the description.
+  return parts.join(' · '); // Join all parts into a single readable line.
 }
 
+/**
+ * @description This component renders the activities page, allowing users to view and filter activity entries.
+ * @returns The activities page component.
+ * @example
+ * <ActivitiesPage />
+ * @note This component relies on the `useSettings` hook and the `api` utility for data fetching.
+ */
 export default function ActivitiesPage() {
-  const { settings } = useSettings();
-  const tf = settings.timeFormat;
-  const [type, setType] = useState('');
-  const [range, setRange] = useState('7d');
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState(''); // what was sent (debounced)
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState({ entries: [], total: 0, hasMore: false });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { settings } = useSettings(); // Get the current settings.
+  const tf = settings.timeFormat; // Get the time format from the settings.
+  const [type, setType] = useState(''); // Get the activity type filter.
+  const [range, setRange] = useState('7d'); // Get the date range filter.
+  const [query, setQuery] = useState(''); // Get the search query.
+  const [search, setSearch] = useState(''); // Get the debounced search query.
+  const [page, setPage] = useState(1); // Get the current page number.
+  const [data, setData] = useState({ entries: [], total: 0, hasMore: false }); // Get the activity data.
+  const [loading, setLoading] = useState(true); // Get the loading state.
+  const [error, setError] = useState(''); // Get the error state.
 
+  /**
+   * @description Debounces the search query by 300ms to avoid excessive API calls.
+   * This means that the search will only be triggered 300ms after the user stops typing.
+   * @returns A cleanup function that clears the pending search timer.
+   * @note This effect runs whenever the `query` state changes.
+   */
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(query.trim()), 300);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => setSearch(query.trim()), 300); // Schedule the search after 300ms.
+    return () => clearTimeout(timer); // Clear the pending search timer.
   }, [query]);
 
+  /**
+   * @description Loads activity data from the API based on the current filters and page.
+   * @returns A promise that resolves when the data is loaded or an error occurs.
+   * @example
+   * load();
+   * @note This callback depends on the `type`, `range`, `search`, and `page` states.
+   */
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -109,20 +188,51 @@ export default function ActivitiesPage() {
     }
   }, [type, range, search, page]);
 
+  // Reload activity data whenever the filters or page change.
   useEffect(() => {
     load();
   }, [load]);
 
-  // New filters start again from the first page.
+  /**
+   * @description Creates a handler that updates a filter and resets pagination to the first page.
+   * In other words, ensuring that the user always sees the first page of results after changing a filter.
+   * This helps to avoid confusion and provides a consistent user experience.
+   * @param {Function} setter - The state setter used to update the filter.
+   * @returns A function that updates the filter and resets the page.
+   * @example
+   * pick(setType)('reservation');
+   */
   const pick = (setter) => (value) => {
-    setter(value);
-    setPage(1);
+    setter(value); // Update the filter.
+    setPage(1); // Reset pagination to the first page.
   };
 
+  /**
+   * @description Formats the "by" field of an activity entry for display.
+   * @param {Object} e - The activity entry.
+   * @returns A string representing the user who performed the activity, including their role if applicable.
+   * @example
+   * who({ by: { name: 'John', role: 'admin' } }); // 'John (admin)'
+   */
   const who = (e) => (e.by ? `${e.by.name}${e.by.role && e.by.role !== 'customer' ? ` (${e.by.role})` : ''}` : 'System');
+  
+  /**
+   * @description Calculates the first and last activity numbers for the current page.
+   * @returns {number} The index of the first activity on the current page.
+   * @example
+   * first; // 1 for the first page, 51 for the second page, etc.
+   */
   const first = data.total ? (page - 1) * 50 + 1 : 0;
+  
+  /**
+   * @description Calculates the last activity number for the current page.
+   * @returns {number} The index of the last activity on the current page.
+   * @example
+   * last; // 50 for the first page, 100 for the second page, etc.
+   */
   const last = (page - 1) * 50 + data.entries.length;
 
+  // Render the activities page.
   return (
     <div className="page-stack admin">
       <header className="page-header">
