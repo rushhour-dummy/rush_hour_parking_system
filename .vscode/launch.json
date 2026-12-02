@@ -1,0 +1,15 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "chrome", // Launch Chrome for debugging
+            "request": "launch", // Launch the application for debugging
+            "name": "Launch Chrome against localhost", // Name of the debug configuration
+            "url": "http://localhost:8080", // URL to open in Chrome for debugging
+            "webRoot": "${workspaceFolder}" // Root directory of the web application
+        }
+    ]
+}
