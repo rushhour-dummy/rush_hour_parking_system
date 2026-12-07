@@ -1,11 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 // A pop-up window built on <dialog>, which handles focus and the Escape key.
 // Closes on Escape, the × button, or a click on the dimmed background.
 export default function Modal({ open, title, onClose, children, wide = false }) {
   const ref = useRef(null);
-  const titleId = useRef(`modal-${Math.random().toString(36).slice(2)}`).current;
-
+  const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;

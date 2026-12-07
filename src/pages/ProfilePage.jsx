@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import PhoneInput, { formatPhone, phoneError } from '../components/PhoneInput.jsx';
 import { initials, useAuth } from '../auth.jsx';
-import { useSettings } from '../settings.jsx';
 
 export default function ProfilePage() {
   const { user, updateProfile, changePassword } = useAuth();
-  const { settings } = useSettings();
   const [form, setForm] = useState({ name: user.name, email: user.email, phone: formatPhone(user.phone) });
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
