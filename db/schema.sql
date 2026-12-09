@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS floors (
   name        VARCHAR(60)  NOT NULL,              -- e.g. 'Level 1'
   sort_order  INT          NOT NULL DEFAULT 0,
   is_active   TINYINT(1)   NOT NULL DEFAULT 1,    -- 0 = removed by an admin (kept for history)
+  is_closed   TINYINT(1)   NOT NULL DEFAULT 0,    -- 1 = locked off by an admin: no new reservations or parking
   created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_floors_code (code)
@@ -41,6 +42,11 @@ CREATE TABLE IF NOT EXISTS users (
   email          VARCHAR(255) NOT NULL,
   password_hash  VARCHAR(255) NOT NULL,           -- bcrypt hash, never the password
   phone          VARCHAR(30)  NULL,
+  preferred_name VARCHAR(100) NULL,               -- e.g. "Jen"; shown instead of name when use_preferred_name = 1
+  use_preferred_name TINYINT(1) NOT NULL DEFAULT 0,
+  avatar         MEDIUMBLOB   NULL,               -- profile picture (256 x 256, resized in the browser)
+  avatar_type    VARCHAR(20)  NULL,               -- image/jpeg, image/png or image/webp
+  avatar_updated_at DATETIME  NULL,
   role           ENUM('customer','attendant','admin') NOT NULL DEFAULT 'customer',   -- sign-ups are parking customers; attendants run the lot; admins also manage users and settings
   account_balance_cents INT NOT NULL DEFAULT 0,   -- total of the user's pending charges (account_transactions)
   session_version INT UNSIGNED NOT NULL DEFAULT 0,  -- bumped on password reset to sign the user out everywhere
@@ -75,7 +81,7 @@ CREATE TABLE IF NOT EXISTS parking_sessions (
   reserved_for       DATETIME NULL,               -- reservations: expected arrival time
   reserved_minutes   SMALLINT UNSIGNED NULL,      -- reservations: how long they booked
   reserved_amount_cents INT UNSIGNED NULL,        -- reservations: price locked in when booked
-  end_reason         ENUM('checked_in','checked_out','cancelled','no_show','admin') NULL,
+  end_reason         ENUM('checked_in','checked_out','cancelled','no_show','admin','expired') NULL, -- expired = paid time ran out
   created_by         INT UNSIGNED NULL,           -- user who opened it (a customer, or an admin on their behalf)
   customer_id        INT UNSIGNED NULL,           -- the customer it's for; charged for a no-show
   ended_by           INT UNSIGNED NULL,           -- user who closed it
@@ -144,7 +150,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
   user_id       INT UNSIGNED NULL,                -- who did it
   event         VARCHAR(40)  NOT NULL,            -- 'Check in', 'Reserved', …
   amount_cents  INT          NULL,                -- for payments later
-  details       VARCHAR(255) NULL,                -- e.g. '2 h → 4 h, arrival 21:25 → 21:45'
+  details       VARCHAR(1000) NULL,               -- JSON, e.g. hours [2, 4] or an account's email [old, new]
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_activity_created (created_at),
@@ -159,6 +165,8 @@ CREATE TABLE IF NOT EXISTS lot_settings (
   hourly_rate_cents  INT UNSIGNED NULL,           -- NULL = not set yet
   lot_name           VARCHAR(100) NULL,           -- shown to everyone on the dashboard
   address            VARCHAR(200) NULL,
+  contact_email      VARCHAR(255) NULL,           -- shown under Contact Us in the footer
+  contact_phone      VARCHAR(20)  NULL,
   updated_by         INT UNSIGNED NULL,
   updated_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
