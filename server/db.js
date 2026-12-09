@@ -1,7 +1,8 @@
-import 'dotenv/config';
-import fs from 'node:fs';
-import mysql from 'mysql2/promise';
+import 'dotenv/config'; // Load environment variables from .env file
+import fs from 'node:fs'; // Import the file system module
+import mysql from 'mysql2/promise'; // Import the MySQL2 library with promise support
 
+// Create the database connection pool with the specified configuration
 export const pool = mysql.createPool({
   host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT),
