@@ -1,9 +1,8 @@
-import React from 'react'; // Import the React library for building the user interface.
-import ReactDOM from 'react-dom/client'; // Import the ReactDOM library for rendering the React application.
-import App from './App.jsx'; // Import the main application component.
-import './styles.css'; // Import the global styles for the application.
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App.jsx';
+import './styles.css';
 
-// Renders the main application component within the root element, wrapped in React.StrictMode.
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />

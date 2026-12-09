@@ -1,39 +1,36 @@
-/**
- * @description
- * SpotGrid component for displaying the parking spot map with level tabs.
- * Handles level selection and spot selection.
- * Displays the parking spots in a grid format with level tabs for navigation.
- * 
- * @param {Object} props - The component props.
- * @param {Array} props.levels - The list of parking levels.
- * @param {string} props.level - The currently selected level code.
- * @param {Function} props.onLevelChange - The callback function for changing the level.
- * @param {Array} props.spots - The list of parking spots.
- * @param {string} props.selected - The ID of the selected spot.
- * @param {Function} props.onSelect - The callback function for selecting a spot.
- * @returns {JSX.Element} The rendered spot grid component.
- */
-export default function SpotGrid({ levels, level, onLevelChange, spots, selected, onSelect }) {
-  // Render the spot grid with level tabs and spot buttons.
+// A level with no open spots, or one an admin has closed, is greyed out and can't be
+// picked, unless it's the level on screen or one of your cars is on it.
+export default function SpotGrid({ levels, level, onLevelChange, spots, allSpots = [], selected, onSelect }) {
+  const openOn = (code) => allSpots.filter((s) => s.level === code && s.status === 'free').length;
+  const mineOn = (code) => allSpots.some((s) => s.level === code && s.mine);
   return (
     <section id="spots" className="card spots" aria-label="Spot map">
       <div className="card-head">
         <h2>Spots</h2>
         <div role="group" aria-label="Level" className="level-tabs">
           {/* levels: [{ code, name }] — admins can add, rename and remove them. */}
-          {levels.map((lv) => (
-            <button
-              key={lv.code}
-              type="button"
-              className={`level-btn${lv.code === level ? ' is-active' : ''}`}
-              aria-pressed={lv.code === level}
-              aria-label={lv.name}
-              onClick={() => onLevelChange(lv.code)}
-            >
-              <span className="only-desktop">{lv.name}</span>
-              <span className="only-mobile">{lv.code}</span>
-            </button>
-          ))}
+          {levels.map((lv) => {
+            const full = allSpots.length > 0 && openOn(lv.code) === 0;
+            const closed = Boolean(lv.closed); // locked off by an admin
+            const locked = (full || closed) && lv.code !== level && !mineOn(lv.code);
+            const tag = closed ? 'Closed' : full ? 'Full' : null;
+            return (
+              <button
+                key={lv.code}
+                type="button"
+                className={`level-btn${lv.code === level ? ' is-active' : ''}${tag ? ' is-full' : ''}`}
+                aria-pressed={lv.code === level}
+                aria-label={tag ? `${lv.name}, ${tag.toLowerCase()}` : lv.name}
+                title={closed ? `${lv.name} is closed right now` : full ? `${lv.name} is full: no open spots` : undefined}
+                disabled={locked}
+                onClick={() => onLevelChange(lv.code)}
+              >
+                <span className="only-desktop">{lv.name}</span>
+                <span className="only-mobile">{lv.code}</span>
+                {tag && <span className="level-full-tag">{tag}</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -54,6 +51,9 @@ export default function SpotGrid({ levels, level, onLevelChange, spots, selected
 
       <div className="legend">
         <span><i className="swatch spot-free" />Open</span>
+        {spots.some((s) => s.status === 'closed') && (
+          <span><i className="swatch spot-closed" />Closed</span>
+        )}
         <span><i className="swatch spot-occupied" />Occupied</span>
         <span><i className="swatch spot-reserved" />Reserved</span>
         {spots.some((s) => s.mine) && (

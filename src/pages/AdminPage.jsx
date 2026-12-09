@@ -1,48 +1,16 @@
-import { useMemo, useState } from 'react'; // Import React hooks for memoization and state management.
-import AdminReserveDialog from '../components/AdminReserveDialog.jsx'; // Import the admin reserve dialog component.
-import Modal from '../components/Modal.jsx'; // Import the modal component.
-import { AddTimeDialog, EditReservationDialog } from '../components/StaffSpotDialogs.jsx'; // Import staff spot dialog components.
-import { formatHours, money, useParkingStore } from '../parking.jsx'; // Import parking store and utility functions.
+import { useMemo, useState } from 'react';
+import AdminReserveDialog from '../components/AdminReserveDialog.jsx';
+import ConfirmModal from '../components/ConfirmModal.jsx';
+import Modal from '../components/Modal.jsx';
+import { AddTimeDialog, EditReservationDialog } from '../components/StaffSpotDialogs.jsx';
+import { formatHours, money, NO_RATE_TEXT, ratePriced, useParkingStore } from '../parking.jsx';
 
-/**
- * @description
- * Maps spot statuses to their display labels.
- * 
- * @type {Object.<string, string>} A mapping of spot statuses to their display labels.
- * @example
- * LABEL.free; // 'Open'
- */
-const LABEL = { free: 'Open', reserved: 'Reserved', occupied: 'Occupied' };
+const LABEL = { free: 'Open', reserved: 'Reserved', occupied: 'Occupied', closed: 'Closed' };
 
-// ---- Columns shown in each list. Open spots have no car or customer to show. ----
-/**
- * @description
- * Defines the columns shown in each list. Open spots have no car or customer to show.
- *
- * @type {string[]} The full set of columns for reserved and occupied spots.
- * @example
- */
+// Columns shown in each list. Open spots have no car or customer to show.
 const FULL = ['spot', 'level', 'status', 'vehicle', 'customer', 'email', 'time', 'expires'];
-
- /**
- * @description
- * Maps column keys to their display labels.
- * 
- * @type {Object.<string, string>} A mapping of column keys to their display labels.
- * @example
- * COLUMN_LABEL.spot; // 'Spot'
- */
 const COLUMN_LABEL = { spot: 'Spot', level: 'Level', status: 'Status', vehicle: 'Vehicle', customer: 'Customer', email: 'Email', time: 'Time', expires: 'Expires' };
 
-// ---- Spot views and their display settings. ----
-/**
- * @description
- * Defines the spot views and their display settings.
- * 
- * @type {Object.<string, Object>} A mapping of view keys to their display settings.
- * @example
- * VIEWS.all; // { columns: FULL, title: 'All spots', ... }
- */
 const VIEWS = {
   all: {
     columns: FULL,
@@ -68,35 +36,19 @@ const VIEWS = {
 };
 
 // Reserved and occupied spots are ended with an admin status change (with Undo).
-/**
- * @description
- * Defines the actions and messages for ending reserved and occupied spots.
- * 
- * @type {Object.<string, Object>} A mapping of spot statuses to their end actions and messages.
- * @example
- * END.reserved; // { label: 'Cancel reservation', done: 'reservation cancelled' }
- */
 const END = {
   reserved: { label: 'Cancel reservation', done: 'reservation cancelled' },
   occupied: { label: 'Check out', done: 'checked out' },
 };
 
-/**
- * @description
- * Renders the admin page for managing parking spots.
- * 
- * @param {{ filter: string }} props The component props.
- * @returns {JSX.Element} The admin page.
- * @example
- * <AdminPage filter="all" />
- */
 export default function AdminPage({ filter }) {
-  const { allSpots, totals, floors, setSpotStatus, reopenSession, adminReserve, staffEditReservation, staffAddTime } = useParkingStore();
+  const { allSpots, totals, floors, hourlyRate, setSpotStatus, reopenSession, adminReserve, staffEditReservation, staffAddTime } = useParkingStore();
   const [level, setLevel] = useState('all');
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState(null);
   const [reserving, setReserving] = useState(null); // spot code while the pop-up is open
   const [dialog, setDialog] = useState(null); // { type: 'checkout' | 'cancel' | 'edit' | 'addTime', spot }
+  const [undoing, setUndoing] = useState(null); // the Undo waiting for confirmation
   const [busy, setBusy] = useState(false);
   const view = VIEWS[filter] ?? VIEWS.all;
   const levelName = (code) => floors.find((f) => f.code === code)?.name ?? code;
@@ -115,28 +67,24 @@ export default function AdminPage({ filter }) {
     );
   }, [inView, level, query]);
 
-  /**
-   * @description Ends a reserved or occupied spot and shows an undoable notice.
-   * @param {{ id: string, status: string }} spot The spot to end.
-   * @returns {Promise<void>}
-   * @example
-   * end({ id: 'A1', status: 'reserved' });
-   */
   async function end(spot) {
     const a = END[spot.status];
     try {
       const r = await setSpotStatus(spot.id, 'free', null);
       setNotice({
         text: `${spot.id} ${a.done}.`,
-        // Reopens the original reservation or stay, with its times and price.
+        // Reopens the original reservation or stay, with its times and price (asks first).
         undo: r.endedSessionId
-          ? async () => {
-              try {
-                await reopenSession(r.endedSessionId);
-                setNotice(null);
-              } catch (err) {
-                setNotice({ text: err.message, error: true });
-              }
+          ? {
+              title: spot.status === 'occupied' ? 'Undo this check-out?' : 'Undo this cancellation?',
+              body:
+                spot.status === 'occupied'
+                  ? `${spot.plate || 'The car'} goes back into ${spot.id} with its original check-in time and paid time.`
+                  : `The reservation for ${spot.plate || 'this car'} at ${spot.id} comes back with its arrival time${
+                      spot.reservedAmountCents ? `, and its ${money(spot.reservedAmountCents)} fee is pending again` : ''
+                    }.`,
+              confirm: spot.status === 'occupied' ? 'Yes, put the car back' : 'Yes, restore it',
+              run: () => reopenSession(r.endedSessionId),
             }
           : null,
       });
@@ -145,70 +93,48 @@ export default function AdminPage({ filter }) {
     }
   }
 
-  /**
-   * @description Reserves the spot currently open in the reservation dialog.
-   * @param {{ customerName: string, customerEmail: string, plate: string, amountCents: number }} details The reservation details.
-   * @returns {Promise<void>}
-   * @example
-   * reserve({ customerName: 'John Doe', customerEmail: 'john@example.com', plate: 'ABC123', amountCents: 500 });
-   */
   async function reserve(details) {
     const r = await adminReserve(reserving, details); // errors are shown in the pop-up
     const code = reserving;
     setNotice({
       text: `${r.spot} reserved for ${r.customer} (${r.plate}), ${money(r.amountCents)}.`,
-      undo: async () => {
-        try {
-          await setSpotStatus(code, 'free', null);
-          setNotice(null);
-        } catch (err) {
-          setNotice({ text: err.message, error: true });
-        }
+      undo: {
+        title: 'Undo this reservation?',
+        body: `The reservation for ${r.customer} (${r.plate}) at ${code} is cancelled and its ${money(r.amountCents)} pending fee is dropped. ${code} becomes open.`,
+        confirm: 'Yes, cancel it',
+        danger: true,
+        run: () => setSpotStatus(code, 'free', null),
       },
     });
   }
 
-  /**
-   * @description Calculates and displays the statistics for the parking spots.
-   * @returns {Array<Array<string|number>>} The statistics array.
-   * @example
-   * stats; // [['Total spots', 100], ['Open', 50], ['Reserved', 30], ['Occupied', 20]]
-   */
   const stats = [
     ['Total spots', totals.total],
     ['Open', totals.free],
     ['Reserved', totals.reserved],
     ['Occupied', totals.occupied],
+    ...(totals.closed ? [['Closed', totals.closed]] : []),
   ];
 
-
-  /**
-   * @description Opens the dialog for the specified spot and action type.
-   * @param {string} type The type of action (e.g., 'edit', 'cancel', 'addTime', 'checkout').
-   * @param {{ id: string, status: string }} spot The spot to act on.
-   * @returns {() => void} A function to open the dialog.
-   * @example
-   * open('edit', { id: 'A1', status: 'reserved' })();
-   */
   const open = (type, spot) => () => setDialog({ type, spot });
-  
-  /**
-   * @description Returns the action buttons for a spot based on its status.
-   * @param {{ id: string, status: string, hasDeadline?: boolean }} s The spot to act on.
-   * @returns {JSX.Element} The action buttons for the spot.
-   * @example
-   * action({ id: 'A1', status: 'free' });
-   */
   const action = (s) => {
-    if (s.status === 'free') { // Check if the spot is free
-      return ( // Return the reserve button for free spots
-        <button type="button" className="btn-primary btn-sm" aria-label={`Reserve spot ${s.id} for a customer`} onClick={() => setReserving(s.id)}>
+    if (s.status === 'free') {
+      return (
+        <button
+          type="button"
+          className="btn-primary btn-sm"
+          aria-label={`Reserve spot ${s.id} for a customer`}
+          disabled={!ratePriced(hourlyRate) || s.levelClosed}
+          title={s.levelClosed ? 'This level is closed.' : ratePriced(hourlyRate) ? undefined : NO_RATE_TEXT}
+          onClick={() => setReserving(s.id)}
+        >
           Reserve for customer
         </button>
       );
     }
-    if (s.status === 'reserved') { // Check if the spot is reserved
-      return ( // Return the edit and cancel buttons for reserved spots
+    if (s.status === 'closed') return <span className="muted small">Level closed</span>;
+    if (s.status === 'reserved') {
+      return (
         <div className="row-actions">
           {s.hasDeadline && (
             <button type="button" className="btn-outline btn-sm" aria-label={`Edit reservation, spot ${s.id}`} onClick={open('edit', s)}>
@@ -221,7 +147,7 @@ export default function AdminPage({ filter }) {
         </div>
       );
     }
-    return ( // Return the add time and check out buttons for occupied spots
+    return (
       <div className="row-actions">
         <button type="button" className="btn-outline btn-sm" aria-label={`Add time, spot ${s.id}`} onClick={open('addTime', s)}>
           Add time
@@ -233,29 +159,21 @@ export default function AdminPage({ filter }) {
     );
   };
 
-  /**
-   * @description Returns the expiry information for a spot based on its status.
-   * Reserved: when the hold is released if the car doesn't check in (arrival + grace)
-   * Occupied: when the paid time runs out
-   * @param {{ status: string, hasDeadline?: boolean, holdUntil?: string, paidUntil?: string }} s The spot to check.
-   * @returns {string} The expiry information for the spot.
-   * @example
-   * expires({ status: 'reserved', hasDeadline: true, holdUntil: '2024-06-01' });
-   */
+  // Reserved: when the hold is released if the car doesn't check in (arrival + grace).
+  // Occupied: when the paid time runs out.
   const expires = (s) => {
     if (s.status === 'reserved') return s.hasDeadline ? `${s.holdUntil}` : 'No expiry (staff hold)';
     if (s.status === 'occupied') return s.paidUntil ? `paid until ${s.paidUntil}` : '—';
     return '—';
   };
-
-  /**
-   * @description Returns the table cell for a given spot based on its status.
-   * @param {{ status: string, id: string, level: string, plate?: string, customerName?: string, customerEmail?: string, timeLabel?: string, hasDeadline?: boolean, holdUntil?: string, paidUntil?: string }} s The spot to display.
-   * @returns {JSX.Element} The table cell for the spot.
-   */
   const cell = {
     spot: (s) => <td className="mono">{s.id}</td>,
-    level: (s) => <td className="cell-level">{levelName(s.level)}</td>,
+    level: (s) => (
+      <td className="cell-level">
+        {levelName(s.level)}
+        {s.levelClosed && <span className="level-closed-note"> (closed)</span>}
+      </td>
+    ),
     status: (s) => (
       <td>
         <span className={`badge badge-${s.status}`}>{LABEL[s.status]}</span>
@@ -268,12 +186,13 @@ export default function AdminPage({ filter }) {
     expires: (s) => <td className={`cell-wrap${(s.status === 'reserved' && s.hasDeadline) || s.paidUntil ? ' cell-expires' : ''}`}>{expires(s)}</td>,
   };
 
-  return ( // Render the admin page
+  return (
     <div className="page-stack admin">
       <header>
         <div className="muted small">Administration</div>
         <h1>{view.title}</h1>
         <p className="muted admin-blurb">{view.blurb}</p>
+        {!ratePriced(hourlyRate) && <p className="detail-warning">No hourly rate is set, so reservations are closed. An admin can set one under Manage Parking Lot.</p>}
       </header>
 
       <section className="summary" aria-label="All levels">
@@ -313,7 +232,7 @@ export default function AdminPage({ filter }) {
           <div className={`admin-notice${notice.error ? ' is-error' : ''}`} role={notice.error ? 'alert' : 'status'}>
             <span>{notice.text}</span>
             {notice.undo && (
-              <button type="button" className="btn-inline" onClick={notice.undo}>
+              <button type="button" className="btn-inline" onClick={() => setUndoing(notice.undo)}>
                 Undo
               </button>
             )}
@@ -425,6 +344,21 @@ export default function AdminPage({ filter }) {
           </>
         )}
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(undoing)}
+        title={undoing?.title ?? 'Undo?'}
+        confirmLabel={undoing?.confirm ?? 'Yes, undo'}
+        cancelLabel="Keep as is"
+        danger={Boolean(undoing?.danger)}
+        onClose={() => setUndoing(null)}
+        onConfirm={async () => {
+          await undoing.run(); // an error stays in the pop-up
+          setNotice(null);
+        }}
+      >
+        <p style={{ margin: 0 }}>{undoing?.body}</p>
+      </ConfirmModal>
 
       <EditReservationDialog
         spot={dialog?.type === 'edit' ? dialog.spot : null}

@@ -9,9 +9,12 @@ import layoutRoutes from './layout.js';
 import {
   assertVehicleFree,
   checkArrival,
+  assertFloorOpen,
   checkHours,
+  DEFAULT_CONTACT,
   formatHours,
   priceFor,
+  requireRate,
   checkReservationTime,
   normalizePhone,
   endSession,
@@ -21,6 +24,8 @@ import {
   normalizePlate,
   text,
   upsertVehicle,
+  accountChanges,
+  logAccountActivity,
 } from '../util.js';
 
 // Staff routes (admins and attendants) unless marked requireAdmin. All checked on the server.
@@ -39,6 +44,7 @@ router.post('/spots/:code/status', async (req, res) => {
 
   const result = await withTransaction(async (conn) => {
     const { spot, session } = await lockSpot(conn, req.params.code);
+    if (status !== 'free') assertFloorOpen(spot); // a closed level takes no new cars or holds
     let event;
     let endedSessionId = null;
     let createdSessionId = null;
@@ -148,7 +154,8 @@ router.post('/sessions/:id/reopen', async (req, res) => {
 });
 
 // Hourly rate: only admins can set it. Send a number of dollars, or null to clear it.
-// Lot-wide settings: hourly rate, lot name and address. Only the fields sent are changed.
+// Lot-wide settings: hourly rate, lot name, address and contact details (shown
+// under Contact Us). Only the fields sent are changed.
 router.put('/lot', requireAdmin, async (req, res) => {
   const body = req.body ?? {};
   const sets = [];
@@ -174,17 +181,32 @@ router.put('/lot', requireAdmin, async (req, res) => {
     sets.push('address = ?');
     args.push(text(body.address, 200) || null);
   }
+  if ('contactEmail' in body) {
+    const email = text(body.contactEmail, 255); // kept as typed, e.g. Ask4Help@…
+    if (email && !EMAIL.test(email)) throw new HttpError(400, 'Enter a valid contact email, or leave it empty.');
+    sets.push('contact_email = ?');
+    args.push(email || null);
+  }
+  if ('contactPhone' in body) {
+    // Any phone text, including letter numbers like "Ash-For-Help" (shown as typed).
+    const phone = text(body.contactPhone, 30);
+    if (phone && !/^[A-Za-z0-9+().\- ]+$/.test(phone)) throw new HttpError(400, 'Use letters, digits, spaces and - + ( ) in the contact phone.');
+    sets.push('contact_phone = ?');
+    args.push(phone || null);
+  }
   if (sets.length) {
     await pool.execute('INSERT IGNORE INTO lot_settings (id) VALUES (1)');
     await pool.execute(`UPDATE lot_settings SET ${sets.join(', ')}, updated_by = ? WHERE id = 1`, [...args, req.user.id]);
-    const changed = ['hourlyRate', 'lotName', 'address'].filter((k) => k in body);
+    const changed = ['hourlyRate', 'lotName', 'address', 'contactEmail', 'contactPhone'].filter((k) => k in body);
     await logActivity(pool, { userId: req.user.id, event: 'Lot details updated', details: { changed } });
   }
-  const [[row]] = await pool.query('SELECT hourly_rate_cents, lot_name, address FROM lot_settings WHERE id = 1');
+  const [[row]] = await pool.query('SELECT hourly_rate_cents, lot_name, address, contact_email, contact_phone FROM lot_settings WHERE id = 1');
   res.json({
     hourlyRate: row.hourly_rate_cents != null ? row.hourly_rate_cents / 100 : null,
     lotName: row.lot_name ?? '',
     address: row.address ?? '',
+    contactEmail: row.contact_email || DEFAULT_CONTACT.email,
+    contactPhone: row.contact_phone || DEFAULT_CONTACT.phone,
   });
 });
 
@@ -206,9 +228,10 @@ router.post('/spots/:code/reserve', async (req, res) => {
     if (!car) throw new HttpError(400, "That car isn't one of this customer's cars.");
     const { spot, session } = await lockSpot(conn, req.params.code);
     if (session) throw new HttpError(409, `${spot.code} is no longer open.`);
+    assertFloorOpen(spot);
     await assertVehicleFree(conn, car.id, car.plate);
     const [[lot]] = await conn.query('SELECT hourly_rate_cents FROM lot_settings WHERE id = 1');
-    const amountCents = priceFor(lot?.hourly_rate_cents, hours);
+    const amountCents = priceFor(requireRate(lot?.hourly_rate_cents), hours);
     try {
       await conn.execute(
         `INSERT INTO parking_sessions
@@ -310,6 +333,7 @@ router.post('/users', requireAdmin, async (req, res) => {
     if (err.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'An account with that email already exists.');
     throw err;
   }
+  await logAccountActivity(pool, { byUserId: req.user.id, event: 'User added', account: { name, email }, role });
   const [[row]] = await pool.execute(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [id]);
   res.status(201).json({ user: adminView(row) });
 });
@@ -320,25 +344,29 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   const b = req.body ?? {};
   await withTransaction(async (conn) => {
-    const [[u]] = await conn.execute('SELECT id, role FROM users WHERE id = ? FOR UPDATE', [id]);
+    const [[u]] = await conn.execute('SELECT id, name, email, phone, role FROM users WHERE id = ? FOR UPDATE', [id]);
     if (!u) throw new HttpError(404, 'That user was not found.');
     const sets = [];
     const args = [];
+    const after = {}; // the new values, for the Activities log
     if ('name' in b) {
       const name = text(b.name, 100);
       if (!name) throw new HttpError(400, 'Name is required.');
       sets.push('name = ?');
       args.push(name);
+      after.name = name;
     }
     if ('email' in b) {
       const email = text(b.email, 255).toLowerCase();
       if (!EMAIL.test(email)) throw new HttpError(400, 'Enter a valid email address.');
       sets.push('email = ?');
       args.push(email);
+      after.email = email;
     }
     if ('phone' in b) {
       sets.push('phone = ?');
       args.push(normalizePhone(b.phone));
+      after.phone = normalizePhone(b.phone);
     }
     if ('role' in b) {
       const role = roleFrom(b.role);
@@ -349,6 +377,7 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
         }
         sets.push('role = ?');
         args.push(role);
+        after.role = role;
       }
     }
     if (b.password) {
@@ -364,6 +393,14 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
       if (err.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'Another account already uses that email.');
       throw err;
     }
+    // One entry per save: what changed (old → new), and whether the password was reset.
+    const changes = accountChanges(u, after);
+    if (b.password) changes.password = 'reset';
+    if (Object.keys(changes).length) {
+      const account = { name: after.name ?? u.name, email: after.email ?? u.email };
+      const event = Object.keys(changes).length === 1 && changes.role ? 'User role changed' : Object.keys(changes).length === 1 && b.password ? 'User password reset' : 'User updated';
+      await logAccountActivity(conn, { byUserId: req.user.id, event, account, role: after.role ?? u.role, changes });
+    }
   });
   const [[row]] = await pool.execute(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [id]);
   res.json({ user: adminView(row) });
@@ -374,7 +411,7 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (id === req.user.id) throw new HttpError(400, "You can't delete your own account.");
   await withTransaction(async (conn) => {
-    const [[u]] = await conn.execute('SELECT id, name, role, account_balance_cents FROM users WHERE id = ? FOR UPDATE', [id]);
+    const [[u]] = await conn.execute('SELECT id, name, email, role, account_balance_cents FROM users WHERE id = ? FOR UPDATE', [id]);
     if (!u) throw new HttpError(404, 'That user was not found.');
     if (u.role === 'admin' && (await otherAdmins(conn, id)) === 0) {
       throw new HttpError(409, 'There must always be at least one admin.');
@@ -389,6 +426,7 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
       throw new HttpError(409, `${u.name} still owes $${(u.account_balance_cents / 100).toFixed(2)}. Settle the balance before deleting.`);
     }
     await conn.execute('DELETE FROM users WHERE id = ?', [id]);
+    await logAccountActivity(conn, { byUserId: req.user.id, event: 'User deleted', account: u, role: u.role });
   });
   res.status(204).end();
 });

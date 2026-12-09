@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PhoneInput, { formatPhone } from '../components/PhoneInput.jsx';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
@@ -37,6 +37,21 @@ export default function UsersPage() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null); // the user being edited
   const [notice, setNotice] = useState('');
+  const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  // Search by name, email or phone (digits match with or without dashes), and filter by role.
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    return users.filter(
+      (u) =>
+        (!roleFilter || u.role === roleFilter) &&
+        (!q ||
+          u.name.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          (digits.length >= 3 && (u.phone ?? '').replace(/\D/g, '').includes(digits)))
+    );
+  }, [users, query, roleFilter]);
 
   async function load() {
     try {
@@ -69,8 +84,24 @@ export default function UsersPage() {
 
       <section className="card admin-list" aria-labelledby="users-title">
         <div className="admin-toolbar">
-          <h2 id="users-title">All users ({users.length})</h2>
+          <h2 id="users-title">{shown.length === users.length ? `All users (${users.length})` : `${shown.length} of ${users.length} users`}</h2>
+          <div className="admin-filters">
+            <label className="form-field inline-field">
+              <span>Role</span>
+              <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                <option value="">All roles</option>
+                <option value="Customer">Customer</option>
+                <option value="Attendant">Attendant</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </label>
+            <label className="form-field inline-field">
+              <span>Search</span>
+              <input type="search" placeholder="Name, email or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
+          </div>
         </div>
+        {users.length > 0 && shown.length === 0 && <div className="admin-empty">No users match “{query || roleFilter}”.</div>}
         {loadError && (
           <div className="field-error" role="alert">
             {loadError}
@@ -103,7 +134,7 @@ export default function UsersPage() {
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {shown.map((u) => (
                 <tr key={u.id}>
                   <td>
                     {u.name}
@@ -126,7 +157,7 @@ export default function UsersPage() {
         </div>
 
         <ul className="admin-cards only-mobile-block">
-          {users.map((u) => (
+          {shown.map((u) => (
             <li key={u.id} className="admin-card">
               <div className="admin-card-top">
                 <span className="users-card-name">

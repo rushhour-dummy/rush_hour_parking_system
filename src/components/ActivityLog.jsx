@@ -1,14 +1,4 @@
-/**
- * Activity log component that displays recent activity entries in a table
- * for desktop and a stacked list for mobile.
- * Each entry includes time, plate, spot, event, and amount.
- * 
- * @param {Object} param0 - The component props.
- * @param {Array} param0.entries - The list of activity entries to display.
- * @returns {JSX.Element} The rendered activity log component.
- */
 export default function ActivityLog({ entries }) {
-  // Render the activity log with entries in a table for desktop and a stacked list for mobile.
   return (
     <section id="activity" className="card activity" aria-label="Recent activity">
       <h2>Recent activity</h2>

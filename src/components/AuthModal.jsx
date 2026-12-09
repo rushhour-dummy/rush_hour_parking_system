@@ -1,45 +1,26 @@
-// import React hooks for state and effect management.
 import { useEffect, useRef, useState } from 'react';
-// import the useAuth hook for authentication.
+import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import BrandLogo from './BrandLogo.jsx';
 
-/**
- * @description
- * Authentication modal component.
- * 
- * Handles both sign-in and sign-up pop-ups. Uses the native <dialog> element,
- * which handles focus trapping and the Escape key for us.
- *
- * @param {Object} props - The component props.
- * @param {boolean} props.open - Indicates if the modal is open.
- * @param {'signin' | 'signup'} props.mode - The current mode of the modal.
- * @param {Function} props.onModeChange - Callback to switch between modes.
- * @param {Function} props.onClose - Callback to close the modal.
- * @param {string} [props.message] - Optional message to display.
- * @returns {JSX.Element} The rendered modal component.
- */
+// Sign in / Sign up / Reset password pop-up. Uses the native <dialog> element,
+// which handles focus trapping and the Escape key for us.
 export default function AuthModal({ open, mode, onModeChange, onClose, message }) {
-  // Reference to the dialog element.
   const dialogRef = useRef(null);
+  const [resetDone, setResetDone] = useState(''); // "Password reset" note shown on the sign-in form
+  const [email, setEmail] = useState(''); // carried between sign-in and reset
 
-  // Effect to show or hide the dialog based on the 'open' prop.
   useEffect(() => {
-    const d = dialogRef.current; // Get the dialog element.
-    // check if the dialog element exists.
-    // If the dialog element does not exist, exit early.
-    if (!d) return;
+    if (!open) setResetDone('');
+  }, [open]);
 
-    // check if the dialog should be shown or hidden based on the 'open' prop.
-    // If 'open' is true and the dialog is not already open, show it.
-    // If 'open' is false and the dialog is open, close it.
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d) return;
     if (open && !d.open) d.showModal();
-    
-    // check if the dialog should be closed based on the 'open' prop.
-    // If 'open' is false and the dialog is open, close it.
     if (!open && d.open) d.close();
   }, [open]);
 
-  // Render the authentication modal.
   return (
     <dialog
       ref={dialogRef}
@@ -55,7 +36,7 @@ export default function AuthModal({ open, mode, onModeChange, onClose, message }
         <div className="auth-body">
           <div className="auth-head">
             <div className="brand login-brand">
-              <div className="brand-mark brand-mark-sm">R</div>
+              <BrandLogo className="brand-mark-sm" />
               <div className="brand-name">RushHourParkingSystem</div>
             </div>
             <button type="button" className="close-btn" aria-label="Close" onClick={onClose}>
@@ -65,6 +46,7 @@ export default function AuthModal({ open, mode, onModeChange, onClose, message }
             </button>
           </div>
 
+          {mode !== 'reset' && (
           <div className="auth-tabs" role="tablist" aria-label="Account">
             <button type="button" role="tab" aria-selected={mode === 'signin'} className={`auth-tab${mode === 'signin' ? ' is-active' : ''}`} onClick={() => onModeChange('signin')}>
               Sign in
@@ -73,11 +55,36 @@ export default function AuthModal({ open, mode, onModeChange, onClose, message }
               Sign up
             </button>
           </div>
+          )}
 
-          {message && <div className="auth-message">{message}</div>}
+          {message && mode !== 'reset' && <div className="auth-message">{message}</div>}
+          {resetDone && mode === 'signin' && (
+            <div className="auth-message auth-message-ok" role="status">
+              {resetDone}
+            </div>
+          )}
 
-          {mode === 'signin' ? (
-            <SignInForm onDone={onClose} onSwitch={() => onModeChange('signup')} />
+          {mode === 'reset' ? (
+            <ResetForm
+              email={email}
+              onEmail={setEmail}
+              onBack={() => onModeChange('signin')}
+              onDone={() => {
+                setResetDone('Your password was reset. Sign in with your new password.');
+                onModeChange('signin');
+              }}
+            />
+          ) : mode === 'signin' ? (
+            <SignInForm
+              email={email}
+              onEmail={setEmail}
+              onDone={onClose}
+              onSwitch={() => onModeChange('signup')}
+              onForgot={() => {
+                setResetDone('');
+                onModeChange('reset');
+              }}
+            />
           ) : (
             <SignUpForm onDone={onClose} onSwitch={() => onModeChange('signin')} />
           )}
@@ -87,40 +94,18 @@ export default function AuthModal({ open, mode, onModeChange, onClose, message }
   );
 }
 
-/**
- * @description
- * Sign-in form component.
- * 
- * Handles the sign-in process for users, including email, password, and remember me options.
- * Provides error handling and a link to switch to the sign-up form.
- * 
- * @param {Object} props - The component props.
- * @param {Function} props.onDone - Callback to execute after successful sign-in.
- * @param {Function} props.onSwitch - Callback to switch to the sign-up form.
- * @returns {JSX.Element} The rendered sign-in form component.
- */
-function SignInForm({ onDone, onSwitch }) {
+function SignInForm({ email, onEmail: setEmail, onDone, onSwitch, onForgot }) {
   const { login } = useAuth();
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  /**
-   * @description
-   * Handles the form submission for the sign-in process.
-   * Validates the email and password, calls the login function, and manages error and busy states.
-   * 
-   * @param {Event} e - The form submission event.
-   * @returns {Promise<void>} A promise that resolves when the form submission is complete.
-   */
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      // Attempt to log in with the provided email, password, and remember me option.
       await login(email.trim(), password, remember);
       onDone();
     } catch (err) {
@@ -129,7 +114,6 @@ function SignInForm({ onDone, onSwitch }) {
     }
   }
 
-  // Render the sign-in form.
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <h2 id="auth-title" className="auth-title">Welcome back</h2>
@@ -146,9 +130,9 @@ function SignInForm({ onDone, onSwitch }) {
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           Keep me signed in
         </label>
-        <a href="#forgot" onClick={(e) => { e.preventDefault(); alert('Connect this to your auth service’s password reset.'); }}>
+        <button type="button" className="btn-inline" onClick={onForgot}>
           Forgot password?
-        </a>
+        </button>
       </div>
       {error && <div className="field-error" role="alert">{error}</div>}
       <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
@@ -204,6 +188,64 @@ function SignUpForm({ onDone, onSwitch }) {
       <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating account…' : 'Sign up'}</button>
       <p className="muted small auth-switch">
         Already have an account? <button type="button" className="btn-inline" onClick={onSwitch}>Sign in</button>
+      </p>
+    </form>
+  );
+}
+
+// Reset a forgotten password with the reset code (ask the parking office for it).
+function ResetForm({ email, onEmail: setEmail, onBack, onDone }) {
+  const [form, setForm] = useState({ code: '', password: '', confirm: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => {
+    setForm({ ...form, [k]: e.target.value });
+    setError('');
+  };
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!email.trim()) return setError('Enter your email.');
+    if (!form.code.trim()) return setError('Enter the reset code.');
+    if (form.password.length < 8) return setError('Password must be at least 8 characters.');
+    if (form.password !== form.confirm) return setError('Passwords do not match.');
+    setBusy(true);
+    try {
+      await api('/auth/reset', { method: 'POST', body: { email: email.trim(), code: form.code.trim(), password: form.password } });
+      onDone();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="auth-form" onSubmit={handleSubmit} noValidate>
+      <h2 id="auth-title" className="auth-title">Reset your password</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        Enter your email, the reset code from the parking office, and a new password.
+      </p>
+      <label className="form-field">
+        <span>Email</span>
+        <input type="email" autoComplete="email" autoFocus={!email} value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }} />
+      </label>
+      <label className="form-field">
+        <span>Reset code</span>
+        <input type="text" autoComplete="one-time-code" autoFocus={Boolean(email)} value={form.code} onChange={set('code')} />
+      </label>
+      <label className="form-field">
+        <span>New password</span>
+        <input type="password" autoComplete="new-password" value={form.password} onChange={set('password')} aria-describedby="reset-hint" />
+        <span id="reset-hint" className="muted small field-hint">At least 8 characters.</span>
+      </label>
+      <label className="form-field">
+        <span>Confirm new password</span>
+        <input type="password" autoComplete="new-password" value={form.confirm} onChange={set('confirm')} />
+      </label>
+      {error && <div className="field-error" role="alert">{error}</div>}
+      <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Resetting…' : 'Reset password'}</button>
+      <p className="muted small auth-switch">
+        Remembered it? <button type="button" className="btn-inline" onClick={onBack}>Back to sign in</button>
       </p>
     </form>
   );

@@ -6,9 +6,12 @@ import { expireNoShows } from '../expiry.js';
 import { addParkedTime } from '../extend.js';
 import {
   assertVehicleFree,
+  assertFloorOpen,
   checkHours,
+  DEFAULT_CONTACT,
   formatHours,
   priceFor,
+  requireRate,
   checkReservationTime,
   endSession,
   HttpError,
@@ -27,7 +30,8 @@ const router = express.Router();
 // get the details of their own cars' spots; admins get every spot's details.
 router.get('/spots', async (req, res) => {
   await expireNoShows();
-  const [floors] = await pool.query('SELECT code, name FROM floors WHERE is_active = 1 ORDER BY sort_order, id');
+  const [floorRows] = await pool.query('SELECT code, name, is_closed FROM floors WHERE is_active = 1 ORDER BY sort_order, id');
+  const floors = floorRows.map((f) => ({ code: f.code, name: f.name, closed: Boolean(f.is_closed) }));
   const [rows] = await pool.query(
     `SELECT ss.code, ss.floor_code, ss.number, ss.status, ss.plate, ss.since, ss.reserved_for, ss.reserved_minutes,
             ss.reserved_amount_cents, ss.owner_user_id, ss.created_by, ss.customer_id, cu.name AS customer_name, cu.email AS customer_email
@@ -37,12 +41,15 @@ router.get('/spots', async (req, res) => {
   );
   const me = req.user;
   const admin = isStaffUser(me);
+  // An empty spot on a level an admin closed is "closed", not open.
+  const closedFloors = new Set(floors.filter((f) => f.closed).map((f) => f.code));
   res.json({
     floors,
     spots: rows.map((r) => {
-      const base = { code: r.code, floor: r.floor_code, number: r.number, status: r.status };
+      const status = r.status === 'free' && closedFloors.has(r.floor_code) ? 'closed' : r.status;
+      const base = { code: r.code, floor: r.floor_code, number: r.number, status };
       if (!me) return base;
-      const mine = r.status !== 'free' && [r.owner_user_id, r.created_by, r.customer_id].includes(me.id);
+      const mine = status !== 'free' && status !== 'closed' && [r.owner_user_id, r.created_by, r.customer_id].includes(me.id);
       if (!admin && !mine) return { ...base, mine: false };
       return {
         ...base,
@@ -60,11 +67,13 @@ router.get('/spots', async (req, res) => {
 
 // Lot-wide settings anyone can read. Changing them is admin-only (routes/admin.js).
 router.get('/lot', async (_req, res) => {
-  const [[row]] = await pool.query('SELECT hourly_rate_cents, lot_name, address FROM lot_settings WHERE id = 1');
+  const [[row]] = await pool.query('SELECT hourly_rate_cents, lot_name, address, contact_email, contact_phone FROM lot_settings WHERE id = 1');
   res.json({
     hourlyRate: row?.hourly_rate_cents != null ? row.hourly_rate_cents / 100 : null,
     lotName: row?.lot_name ?? '',
     address: row?.address ?? '',
+    contactEmail: row?.contact_email || DEFAULT_CONTACT.email,
+    contactPhone: row?.contact_phone || DEFAULT_CONTACT.phone,
     rules: { graceMinutes: Number(process.env.NO_SHOW_GRACE_MINUTES || 15), maxHoursAhead: RESERVE_MAX_HOURS_AHEAD, maxHours: RESERVE_MAX_HOURS, stepMinutes: 15 },
   });
 });
@@ -158,10 +167,11 @@ router.post('/spots/:code/reserve', requireAuth, async (req, res) => {
   const result = await withTransaction(async (conn) => {
     const { spot, session } = await lockSpot(conn, req.params.code);
     if (session) throw new HttpError(409, `${spot.code} is no longer open.`);
+    assertFloorOpen(spot);
     const vehicleId = await vehicleForUser(conn, plate, req.user);
     await assertVehicleFree(conn, vehicleId, plate); // one spot per car
     const [[lot]] = await conn.query('SELECT hourly_rate_cents FROM lot_settings WHERE id = 1');
-    const amountCents = priceFor(lot?.hourly_rate_cents, hours); // price is locked in when reserving
+    const amountCents = priceFor(requireRate(lot?.hourly_rate_cents), hours); // price is locked in when reserving
     try {
       await conn.execute(
         `INSERT INTO parking_sessions
