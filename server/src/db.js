@@ -59,7 +59,7 @@ export const dbConfig = {
   port: Number((useUrl ? url.port : set(env.DB_PORT)) || 3306),
   user: (useUrl ? url.user : set(env.DB_USER)) || 'parkspot',
   password: (useUrl ? url.password : env.DB_PASSWORD) ?? '',
-  database: set(env.DB_NAME) || url.database || 'parkspot',
+  database: set(env.DB_NAME_OVERRIDE) || set(env.DB_NAME) || url.database || 'parkspot',
   ssl: sslOptions(sslEnabled),
   timezone: 'Z', // read and write DATETIME values as UTC
   connectTimeout: 15000,
