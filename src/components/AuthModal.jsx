@@ -1,18 +1,44 @@
+// import React hooks for state and effect management.
 import { useEffect, useRef, useState } from 'react';
+// import the useAuth hook for authentication.
 import { useAuth } from '../auth.jsx';
 
-// Sign in / Sign up pop-up. Uses the native <dialog> element, which handles
-// focus trapping and the Escape key for us.
+/**
+ * Authentication modal component.
+ * 
+ * Handles both sign-in and sign-up pop-ups. Uses the native <dialog> element,
+ * which handles focus trapping and the Escape key for us.
+ *
+ * @param {Object} props - The component props.
+ * @param {boolean} props.open - Indicates if the modal is open.
+ * @param {'signin' | 'signup'} props.mode - The current mode of the modal.
+ * @param {Function} props.onModeChange - Callback to switch between modes.
+ * @param {Function} props.onClose - Callback to close the modal.
+ * @param {string} [props.message] - Optional message to display.
+ * @returns {JSX.Element} The rendered modal component.
+ */
 export default function AuthModal({ open, mode, onModeChange, onClose, message }) {
+  // Reference to the dialog element.
   const dialogRef = useRef(null);
 
+  // Effect to show or hide the dialog based on the 'open' prop.
   useEffect(() => {
-    const d = dialogRef.current;
+    const d = dialogRef.current; // Get the dialog element.
+    // check if the dialog element exists.
+    // If the dialog element does not exist, exit early.
     if (!d) return;
+
+    // check if the dialog should be shown or hidden based on the 'open' prop.
+    // If 'open' is true and the dialog is not already open, show it.
+    // If 'open' is false and the dialog is open, close it.
     if (open && !d.open) d.showModal();
+    
+    // check if the dialog should be closed based on the 'open' prop.
+    // If 'open' is false and the dialog is open, close it.
     if (!open && d.open) d.close();
   }, [open]);
 
+  // Render the authentication modal.
   return (
     <dialog
       ref={dialogRef}

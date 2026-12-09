@@ -1,9 +1,25 @@
+// import the ProfileMenu component for the user profile dropdown in the header.
 import ProfileMenu from './ProfileMenu.jsx';
 
-// Desktop header: logo (back to the landing page), lot name, the car picker with
-// Check in / Check out (customers and guests), and the profile menu.
-// Phones use MobileHeader instead.
+/**
+ * Desktop header: logo (back to the landing page), lot name,
+ * the car picker with the profile menu.
+ * Check in / Check out (customers and guests), and the profile menu.
+ * This component is responsible for rendering the header section of the application.
+ * 
+ * Note: Phones use MobileHeader instead.
+ *
+ * @param {Object} props - The component props.
+ * @param {Function} props.onHome - Callback for the home button.
+ * @param {string} [props.badge] - Optional role badge.
+ * @param {string} [props.lotName] - Optional lot name.
+ * @param {Function} props.onNavigate - Callback for navigation.
+ * @param {Function} props.onOpenAuth - Callback to open authentication.
+ * @param {React.ReactNode} [props.carBar] - Optional car picker component.
+ * @returns {JSX.Element} The rendered header component.
+ */
 export default function AppHeader({ onHome, badge, lotName, onNavigate, onOpenAuth, carBar }) {
+  // Render the desktop header.
   return (
     <header className="app-header">
       <div className="app-header-left">
