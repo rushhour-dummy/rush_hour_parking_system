@@ -1,6 +1,7 @@
 // Placeholder for the Google Maps integration (outside the trust boundary).
-// 
+
 /**
+ * @description
  * A placeholder component for embedding a Google Map of the parking lot.
  * Replace the placeholder with the actual Google Maps integration.
  * 

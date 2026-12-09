@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth.jsx';
 
 /**
+ * @description
  * Authentication modal component.
  * 
  * Handles both sign-in and sign-up pop-ups. Uses the native <dialog> element,
@@ -86,6 +87,18 @@ export default function AuthModal({ open, mode, onModeChange, onClose, message }
   );
 }
 
+/**
+ * @description
+ * Sign-in form component.
+ * 
+ * Handles the sign-in process for users, including email, password, and remember me options.
+ * Provides error handling and a link to switch to the sign-up form.
+ * 
+ * @param {Object} props - The component props.
+ * @param {Function} props.onDone - Callback to execute after successful sign-in.
+ * @param {Function} props.onSwitch - Callback to switch to the sign-up form.
+ * @returns {JSX.Element} The rendered sign-in form component.
+ */
 function SignInForm({ onDone, onSwitch }) {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
@@ -94,11 +107,20 @@ function SignInForm({ onDone, onSwitch }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  /**
+   * @description
+   * Handles the form submission for the sign-in process.
+   * Validates the email and password, calls the login function, and manages error and busy states.
+   * 
+   * @param {Event} e - The form submission event.
+   * @returns {Promise<void>} A promise that resolves when the form submission is complete.
+   */
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
+      // Attempt to log in with the provided email, password, and remember me option.
       await login(email.trim(), password, remember);
       onDone();
     } catch (err) {
@@ -107,6 +129,7 @@ function SignInForm({ onDone, onSwitch }) {
     }
   }
 
+  // Render the sign-in form.
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <h2 id="auth-title" className="auth-title">Welcome back</h2>

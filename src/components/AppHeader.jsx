@@ -2,6 +2,7 @@
 import ProfileMenu from './ProfileMenu.jsx';
 
 /**
+ * @description
  * Desktop header: logo (back to the landing page), lot name,
  * the car picker with the profile menu.
  * Check in / Check out (customers and guests), and the profile menu.

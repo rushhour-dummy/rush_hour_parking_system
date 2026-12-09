@@ -1,11 +1,33 @@
+// Import the useState hook from React.
 import { useState } from 'react';
+// Import the ProfileMenu component.
 import ProfileMenu from './ProfileMenu.jsx';
 
+/**
+ * @description
+ * A component for the mobile header of the RushHourParkingSystem application.
+ * Renders the mobile header with the brand, navigation menu, profile menu, and car bar.
+ * 
+ * @param {Object} props - The component props.
+ * @param {Array} props.items - The navigation items.
+ * @param {string} props.active - The active navigation item.
+ * @param {Function} props.onNavigate - Callback for navigation.
+ * @param {Function} props.onOpenView - Callback to open a view.
+ * @param {Function} props.onOpenAuth - Callback to open authentication.
+ * @param {Function} props.onHome - Callback to navigate to the home page.
+ * @param {string} props.badge - The role badge.
+ * @param {JSX.Element} props.carBar - The car bar component.
+ * @returns {JSX.Element} The rendered mobile header component.
+ */
 export default function MobileHeader({ items, active, onNavigate, onOpenView, onOpenAuth, onHome, badge, carBar }) {
+  // Track whether the mobile menu is open.
   const [open, setOpen] = useState(false);
+  // Determine if there are any navigation items.
   const hasNav = items.length > 0; // guests get no navigation menu
+  // Determine if the mobile menu should be open.
   const menuOpen = open && hasNav;
 
+  // Render the mobile header with the brand, navigation menu, profile menu, and car bar.
   return (
     <div className="mobile-header">
       <div className="mobile-bar">

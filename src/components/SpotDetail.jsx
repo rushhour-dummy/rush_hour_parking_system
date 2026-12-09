@@ -1,10 +1,28 @@
+// Import the React hook for managing state.
 import { useState } from 'react';
+// Import the status labels for the spot.
 import { STATUS_LABEL } from '../data.js';
+// Import the parking utility functions for formatting and calculations.
 import { checkoutNote, formatHours, money } from '../parking.jsx';
+// Import the ConfirmModal component for handling check-out confirmation.
 import ConfirmModal from './ConfirmModal.jsx';
 
-// The selected spot. Anyone can reserve a free spot; only the person whose car
-// it is can cancel a reservation or check out.
+/**
+ * @description
+ * SpotDetail component for displaying the details of a selected parking spot.
+ * Handles reservation, cancellation, and check-out actions.
+ * 
+ * Rules:
+ * - Anyone can reserve a free spot.
+ * - Only the person whose car is parked or reserved can cancel or check out.
+ * 
+ * @param {Object} props - The component props.
+ * @param {Object} props.spot - The selected parking spot.
+ * @param {string} props.id - The ID of the spot.
+ * @param {Function} props.onReserve - The callback function for reserving the spot.
+ * @param {Function} props.onRelease - The callback function for releasing the spot.
+ * @returns {JSX.Element} The rendered spot detail component.
+ */
 export default function SpotDetail({ spot, id, onReserve, onRelease }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -13,20 +31,32 @@ export default function SpotDetail({ spot, id, onReserve, onRelease }) {
   const status = spot?.status ?? 'free';
   const mine = Boolean(spot?.mine);
 
+  /**
+   * Runs an action with error handling and busy state management.
+   * Handles the busy state and error messages during the action.
+   * 
+   * @param {Function} action - The async action to run.
+   * @returns {Promise<void>} A promise that resolves when the action completes or fails.
+   */
   async function run(action) {
-    setError('');
-    setBusy(true);
+    setError(''); // Clear any previous errors before running the action.
+    setBusy(true); // Indicate that an action is in progress.
     try {
+      // Attempt to execute the action.
       await action();
     } catch (err) {
-      setError(err.message);
+      setError(err.message); // Set the error message if the action fails.
     } finally {
-      setBusy(false);
+      setBusy(false); // Clear the busy state after the action completes or fails.
     }
   }
 
+  // Determine the detail message based on the spot's status and ownership.
   let detail;
+  // If the spot is free, show a message indicating it can be reserved.
   if (status === 'free') detail = <>Open now. Reserve it to hold it for one of your cars.</>;
+  // Else if the spot is reserved and belongs to the current user,
+  // show detailed reservation information.
   else if (status === 'reserved' && mine) {
     detail = (
       <>
@@ -45,7 +75,10 @@ export default function SpotDetail({ spot, id, onReserve, onRelease }) {
         )}
       </>
     );
+    // End of the detailed reservation information for the current user's reserved spot.
   } else if (status === 'reserved') detail = <>Held for another driver's reservation.</>;
+  // Else if the spot is occupied and belongs to the current user,
+  // show information about the parked car.
   else if (mine) {
     detail = (
       <>
@@ -54,6 +87,7 @@ export default function SpotDetail({ spot, id, onReserve, onRelease }) {
     );
   } else detail = <>Occupied.</>;
 
+  // Render the spot detail section with the appropriate messages and action buttons.
   return (
     <section className="card detail" aria-label="Selected spot" aria-live="polite">
       <div className="muted small">Selected spot</div>

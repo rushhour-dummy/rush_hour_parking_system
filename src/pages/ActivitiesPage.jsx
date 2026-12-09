@@ -8,10 +8,12 @@ import { useSettings } from '../settings.jsx';
 // changes to the lot itself.
 
 /**
- * @description Activity types available for filtering the activity log.
+ * @description
+ * Activity types available for filtering the activity log.
  * Each type corresponds to a specific category of activity in the parking lot.
  * The empty key represents all activity types.
  * Used to populate the activity type filter dropdown.
+ * 
  * @constant {Array<{key: string, label: string}>} TYPES
  * @property {string} key - The key used to filter activities by type.
  * @property {string} label - The label displayed in the activity type filter dropdown.

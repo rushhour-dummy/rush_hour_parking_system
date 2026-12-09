@@ -6,6 +6,7 @@ import { checkoutNote, formatHours, money } from '../parking.jsx';
 import Modal from './Modal.jsx';
 
 /**
+ * @description
  * Check-in form component.
  * 
  * Handles checking a car in or out, with confirmation steps.
@@ -70,6 +71,7 @@ export default function CheckInForm({ signedIn, cars, spots, levelName, onCheckI
   const spotOf = (code) => spots.find((s) => s.id === code);
 
   /**
+   * @description
    * Handles the form submission for checking in or out a car.
    * If the car is not parked and has no reserved spot, it prompts the user to reserve a spot first.
    * Otherwise, it sets the confirmation state to 'in' or 'out' based on the car's status.
@@ -97,6 +99,7 @@ export default function CheckInForm({ signedIn, cars, spots, levelName, onCheckI
   }
 
   /**
+   * @description
    * Handles the confirmation of the check-in or check-out action.
    * It sets the busy state, performs the appropriate action based on the confirmation state,
    * updates the done or error state, and finally clears the busy state.

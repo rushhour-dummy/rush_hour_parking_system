@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Modal from './Modal.jsx';
 
 /**
+ * @description
  * A modal component for confirming actions that may charge money or end a stay.
  *
  * A yes/no pop-up for actions that charge money or end a stay (add time, check out).
@@ -36,6 +37,7 @@ export default function ConfirmModal({ open, title, confirmLabel, cancelLabel = 
   }, [open]);
 
   /**
+   * @description
    * Handle the confirm action, updating the busy and error states accordingly.
    * If the confirm action is successful, the modal is closed.
    * If the confirm action fails, the error is displayed and the modal remains open.

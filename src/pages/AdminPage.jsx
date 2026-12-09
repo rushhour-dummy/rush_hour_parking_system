@@ -5,7 +5,9 @@ import { AddTimeDialog, EditReservationDialog } from '../components/StaffSpotDia
 import { formatHours, money, useParkingStore } from '../parking.jsx'; // Import parking store and utility functions.
 
 /**
- * @description Maps spot statuses to their display labels.
+ * @description
+ * Maps spot statuses to their display labels.
+ * 
  * @type {Object.<string, string>} A mapping of spot statuses to their display labels.
  * @example
  * LABEL.free; // 'Open'
@@ -14,14 +16,18 @@ const LABEL = { free: 'Open', reserved: 'Reserved', occupied: 'Occupied' };
 
 // ---- Columns shown in each list. Open spots have no car or customer to show. ----
 /**
- * @description Defines the columns shown in each list. Open spots have no car or customer to show.
+ * @description
+ * Defines the columns shown in each list. Open spots have no car or customer to show.
+ *
  * @type {string[]} The full set of columns for reserved and occupied spots.
  * @example
  */
 const FULL = ['spot', 'level', 'status', 'vehicle', 'customer', 'email', 'time', 'expires'];
 
  /**
- * @description Maps column keys to their display labels.
+ * @description
+ * Maps column keys to their display labels.
+ * 
  * @type {Object.<string, string>} A mapping of column keys to their display labels.
  * @example
  * COLUMN_LABEL.spot; // 'Spot'
@@ -30,7 +36,9 @@ const COLUMN_LABEL = { spot: 'Spot', level: 'Level', status: 'Status', vehicle: 
 
 // ---- Spot views and their display settings. ----
 /**
- * @description Defines the spot views and their display settings.
+ * @description
+ * Defines the spot views and their display settings.
+ * 
  * @type {Object.<string, Object>} A mapping of view keys to their display settings.
  * @example
  * VIEWS.all; // { columns: FULL, title: 'All spots', ... }
@@ -61,7 +69,9 @@ const VIEWS = {
 
 // Reserved and occupied spots are ended with an admin status change (with Undo).
 /**
- * @description Defines the actions and messages for ending reserved and occupied spots.
+ * @description
+ * Defines the actions and messages for ending reserved and occupied spots.
+ * 
  * @type {Object.<string, Object>} A mapping of spot statuses to their end actions and messages.
  * @example
  * END.reserved; // { label: 'Cancel reservation', done: 'reservation cancelled' }
@@ -72,7 +82,9 @@ const END = {
 };
 
 /**
- * @description Renders the admin page for managing parking spots.
+ * @description
+ * Renders the admin page for managing parking spots.
+ * 
  * @param {{ filter: string }} props The component props.
  * @returns {JSX.Element} The admin page.
  * @example
