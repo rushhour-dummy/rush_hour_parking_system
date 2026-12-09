@@ -1,10 +1,18 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { spotId } from './data.js';
+import { useCallback, useEffect, useMemo, useState } from 'react'; // Import the necessary React hooks.
+import { spotId } from './data.js'; // Import the spotId function from the data module.
 
 const API = import.meta.env.VITE_API_URL ?? ''; // Base URL for the API, with a fallback to an empty string if not defined.
 
-// Makes an API request to the specified path with the given options. Throws an error if the request fails.
+/**
+ * @description
+ * Makes an API request to the specified path with the given options.
+ * Throws an error if the request fails.
+ * 
+ * @param {string} path - The API path to request.
+ * @param {Object} options - The fetch options for the request.
+ * @returns {Promise<Object>} The parsed JSON response body.
+ */
 async function api(path, options) {
   // Constructs the full URL for the API request using the base URL and the specified path.
   const res = await fetch(`${API}/api${path}`, {
@@ -23,12 +31,28 @@ async function api(path, options) {
   return body;
 }
 
-// Formats a date object as a time string according to the specified time format (12h or 24h).
+/**
+ * @description
+ * Formats a date object as a time string
+ * according to the specified time format (12h or 24h).
+ * 
+ * @param {Date} date - The date object to format.
+ * @param {string} timeFormat - The time format to use ('12h' or '24h').
+ * @returns {string} The formatted time string.
+ */
 function formatTime(date, timeFormat) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: timeFormat === '12h' });
 }
 
-// Custom hook to manage parking lot data, including spots, logs, and user interactions.
+/**
+ * @description
+ * Custom hook to manage parking lot data, including spots, logs, and user interactions.
+ * 
+ * @param {Object} options - Configuration options for the hook.
+ * @param {string} options.defaultLevel - The default parking level to display.
+ * @param {string} options.timeFormat - The time format to use for log entries ('12h' or '24h').
+ * @returns {Object} An object containing the current spots, log, level, selected spot, and error state.
+ */
 export function useParking({ defaultLevel = 'L1', timeFormat = '24h' } = {}) {
   const [spots, setSpots] = useState({});
   const [rawLog, setRawLog] = useState([]);
@@ -81,25 +105,47 @@ export function useParking({ defaultLevel = 'L1', timeFormat = '24h' } = {}) {
     return c;
   }, [levelSpots]);
 
-  // Updates the current level and resets the selected spot to the first spot of the new level.
+  /**
+   * @description
+   * Updates the current parking level
+   * and resets the selected spot to the first spot of the new level.
+   * 
+   * @param {string} next - The new parking level to set.
+   */
   function setLevel(next) {
     setLevelState(next);
     setSelected(spotId(next, 1));
   }
-
-  // Changes the status of the selected spot, updating the server and refreshing the local data.
+  
+  /**
+   * @description
+   * Changes the status of the selected spot,
+   * updating the server and refreshing the local data.
+   * 
+   * @param {string} status - The new status to set for the selected spot.
+   * @returns {Promise<void>} A promise that resolves when the status change is complete.
+   */
   async function changeStatus(status) {
     try {
+      // Attempt to update the spot status on the server.
       await api(`/spots/${selected}/status`, { method: 'POST', body: JSON.stringify({ status }) });
     } catch (e) {
       setError(e.message);
     }
-    await refresh();
+    await refresh(); // Refresh the local data after attempting to update the server.
   }
 
-  // Checks in a vehicle to the selected spot, returning the spot id or null if the level is full. Other failures throw.
+  /**
+   * @description
+   * Checks in a vehicle to the selected spot,
+   * returning the spot id or null if the level is full. Other failures throw.
+   * 
+   * @param {string} plate - The license plate of the vehicle to check in.
+   * @returns {Promise<string|null>} A promise that resolves to the spot id or null if the level is full.
+   */
   async function checkIn(plate) {
     try {
+      // Attempt to check in the vehicle on the server.
       const { id } = await api('/checkin', { method: 'POST', body: JSON.stringify({ level, plate }) });
       setSelected(id);
       await refresh();
@@ -110,7 +156,7 @@ export function useParking({ defaultLevel = 'L1', timeFormat = '24h' } = {}) {
         await refresh();
         return null;
       }
-      throw e;
+      throw e; // Re-throw other errors.
     }
   }
 

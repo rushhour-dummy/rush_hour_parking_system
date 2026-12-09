@@ -1,10 +1,14 @@
-import js from '@eslint/js'
-import globals from 'globals'
-import react from 'eslint-plugin-react'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
-import { defineConfig, globalIgnores } from 'eslint/config'
+import js from '@eslint/js' // Import the core ESLint library
+import globals from 'globals' // Import global variables for browser environment
+import react from 'eslint-plugin-react' // Import the React ESLint plugin
+import reactHooks from 'eslint-plugin-react-hooks' // Import the React Hooks ESLint plugin
+import reactRefresh from 'eslint-plugin-react-refresh' // Import the React Refresh ESLint plugin
+import { defineConfig, globalIgnores } from 'eslint/config' // Import the ESLint configuration helpers
 
+/**
+ * ESLint configuration for the project.
+ * Defines global ignores, file patterns, plugins, language options, and rules.
+ */
 export default defineConfig([
   globalIgnores(['dist', 'server', 'api']),
   {
