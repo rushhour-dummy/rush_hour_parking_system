@@ -105,6 +105,28 @@ router.patch('/floors/:code', requireAdmin, async (req, res) => {
   res.json(result);
 });
 
+// Lock off a level (closed: true) or reopen it (closed: false). A closed level
+// takes no new reservations or parking; cars already parked or reserved there
+// keep their spots.
+router.post('/floors/:code/closed', requireAdmin, async (req, res) => {
+  const closed = Boolean(req.body?.closed);
+  const result = await withTransaction(async (conn) => {
+    const floor = await lockFloor(conn, req.params.code);
+    const [[{ in_use: inUse }]] = await conn.execute(
+      `SELECT COUNT(*) AS in_use FROM parking_sessions ps JOIN spots s ON s.id = ps.spot_id
+       WHERE s.floor_id = ? AND ps.ended_at IS NULL`,
+      [floor.id]
+    );
+    const [[{ was }]] = await conn.execute('SELECT is_closed AS was FROM floors WHERE id = ?', [floor.id]);
+    if (Boolean(was) !== closed) {
+      await conn.execute('UPDATE floors SET is_closed = ? WHERE id = ?', [closed ? 1 : 0, floor.id]);
+      await logActivity(conn, { userId: req.user.id, event: closed ? 'Level closed' : 'Level reopened', details: { level: floor.name, code: floor.code } });
+    }
+    return { code: floor.code, name: floor.name, closed, inUse: Number(inUse) };
+  });
+  res.json(result);
+});
+
 // Remove a level and all its spots. Every spot on it must be free.
 router.delete('/floors/:code', requireAdmin, async (req, res) => {
   const result = await withTransaction(async (conn) => {
@@ -174,8 +196,9 @@ const CATEGORY_SQL = `CASE
   WHEN a.event LIKE 'Check out%' THEN 'checkout'
   WHEN a.event LIKE 'No-show%' THEN 'noshow'
   WHEN a.event LIKE 'Level %' OR a.event LIKE 'Spots %' OR a.event LIKE 'Lot %' THEN 'lot'
+  WHEN a.event LIKE 'User %' OR a.event LIKE 'Account %' THEN 'account'
   ELSE 'other' END`;
-const CATEGORIES = ['reserved', 'edited', 'cancelled', 'time', 'checkin', 'checkout', 'noshow', 'lot', 'other'];
+const CATEGORIES = ['reserved', 'edited', 'cancelled', 'time', 'checkin', 'checkout', 'noshow', 'lot', 'account', 'other'];
 
 const parseDetails = (s) => {
   if (!s) return null;
@@ -240,7 +263,17 @@ router.get('/activity', requireAdmin, async (req, res) => {
         plate: r.plate,
         by: r.by_name ? { name: r.by_name, role: r.by_role } : null,
         // The customer: the car's owner, or who staff reserved for.
-        customer: r.owner_name ? { name: r.owner_name, email: r.owner_email } : details?.customer ? { name: details.customer } : null,
+        // For account changes: the account the change was about.
+        customer: r.owner_name
+          ? { name: r.owner_name, email: r.owner_email }
+          : details?.account
+            ? {
+                name: details.account.name ?? details.changes?.name?.[1],
+                email: details.account.email ?? details.changes?.email?.[1],
+              }
+            : details?.customer
+              ? { name: details.customer }
+              : null,
         details,
       };
     }),

@@ -2,9 +2,13 @@ import { settleFee } from './billing.js';
 import { pool, withTransaction } from './db.js';
 import { formatHours, logActivity, NO_SHOW_GRACE_MINUTES } from './util.js';
 
-// Releases reservations whose car wasn't checked in within the grace period
-// after the arrival time, and charges the person who reserved the full
-// reserved amount. Runs every 30 seconds and before spot reads and changes.
+// Two clean-ups, run every 30 seconds and before spot reads and changes:
+// 1. No-shows: reservations whose car wasn't checked in within the grace period
+//    after the arrival time. The spot is released and the full reserved amount
+//    is charged to the person who reserved.
+// 2. Expired stays: parked cars whose paid time has run out. The car is checked
+//    out automatically and the spot opens up. (Parking with no paid time, e.g. a
+//    walk-in marked by staff, has no expiry.)
 
 let running = null;
 
@@ -14,6 +18,36 @@ export function expireNoShows() {
 }
 
 async function run() {
+  const noShows = await releaseNoShows();
+  const expired = await releaseExpiredStays();
+  return noShows + expired;
+}
+
+async function releaseExpiredStays() {
+  const [due] = await pool.query(
+    `SELECT id FROM parking_sessions
+     WHERE kind = 'parked' AND ended_at IS NULL AND reserved_minutes IS NOT NULL
+       AND started_at + INTERVAL reserved_minutes MINUTE <= UTC_TIMESTAMP()`
+  );
+  for (const { id } of due) {
+    await withTransaction(async (conn) => {
+      const [[s]] = await conn.execute(
+        `SELECT ps.id, ps.spot_id, ps.vehicle_id, COALESCE(ps.customer_id, v.owner_user_id, ps.created_by) AS user_id
+         FROM parking_sessions ps LEFT JOIN vehicles v ON v.id = ps.vehicle_id
+         WHERE ps.id = ? AND ps.ended_at IS NULL
+           AND ps.started_at + INTERVAL ps.reserved_minutes MINUTE <= UTC_TIMESTAMP()
+         FOR UPDATE`,
+        [id]
+      );
+      if (!s) return; // checked out or given more time in the meantime
+      await conn.execute("UPDATE parking_sessions SET ended_at = UTC_TIMESTAMP(), end_reason = 'expired' WHERE id = ?", [id]);
+      await logActivity(conn, { spotId: s.spot_id, vehicleId: s.vehicle_id, userId: s.user_id, event: 'Check out (time expired)' });
+    });
+  }
+  return due.length;
+}
+
+async function releaseNoShows() {
   const [due] = await pool.query(
     `SELECT id FROM parking_sessions
      WHERE kind = 'reservation' AND ended_at IS NULL AND reserved_for IS NOT NULL

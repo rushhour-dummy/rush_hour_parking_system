@@ -1,32 +1,14 @@
-// Import the React hooks for managing state and side effects.
 import { useEffect, useState } from 'react';
-// Import the parking utility functions for formatting and calculations.
 import { durationOptions, formatHours, formatTime, money, priceCents, useParkingStore } from '../parking.jsx';
-// Import the useSettings hook for accessing application settings.
 import { useSettings } from '../settings.jsx';
-// Import the Modal component for rendering staff dialogs.
 import Modal from './Modal.jsx';
 
 // Staff pop-ups on the Reservations page: edit a reservation, or add paid time
 // to an occupied spot.
 
-// Utility functions for formatting dates and times for local input fields.
-// `pad` ensures that single-digit numbers are prefixed with a zero.
-// `toLocalInput` converts a Date object to a string suitable for datetime-local input.
 const pad = (n) => String(n).padStart(2, '0');
 const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-/**
- * @description
- * EditReservationDialog component for editing a parking reservation.
- * Handles arrival time, length of stay, and fee calculations.
- * 
- * @param {Object} props - The component props.
- * @param {Object} props.spot - The parking spot with the reservation.
- * @param {Function} props.onClose - The callback function for closing the dialog.
- * @param {Function} props.onSave - The callback function for saving changes.
- * @returns {JSX.Element} The rendered edit reservation dialog.
- */
 export function EditReservationDialog({ spot, onClose, onSave }) {
   const { hourlyRate: rate, rules } = useParkingStore();
   const { settings } = useSettings();
@@ -35,29 +17,16 @@ export function EditReservationDialog({ spot, onClose, onSave }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  /**
-   * Effect hook to initialize the dialog state when the spot changes.
-   * Sets the arrival time, hours, error, and busy state.
-   */
   useEffect(() => {
-    // Check if the spot exists before initializing the state.
-    // If the spot does not exist, exit early to avoid errors.
     if (!spot) return;
-    setArrival(spot.reservedForIso ? toLocalInput(new Date(spot.reservedForIso)) : ''); // Initialize the arrival state with the spot's reserved time or default to an empty string.
-    setHours(spot.reservedHours ?? 1); // Initialize the hours state with the spot's reserved hours or default to 1.
-    setError(''); // Clear any previous errors before initializing the state.
-    setBusy(false); // Reset the busy state before initializing the state.
+    setArrival(spot.reservedForIso ? toLocalInput(new Date(spot.reservedForIso)) : '');
+    setHours(spot.reservedHours ?? 1);
+    setError('');
+    setBusy(false);
   }, [spot]);
 
-  // Check if the spot exists before rendering the dialog.
-  // If the spot does not exist, return a closed modal to avoid errors.
   if (!spot) return <Modal open={false} title="" onClose={onClose} />;
 
-  /**
-   * Calculate the current time, maximum allowed arrival time,
-   * and new expiry time for the reservation.
-   * Also compute the fee difference and the new total fee.
-   */
   const now = new Date();
   const max = toLocalInput(new Date(now.getTime() + rules.maxHoursAhead * 3600000));
   const when = arrival ? new Date(arrival) : null;
@@ -65,40 +34,23 @@ export function EditReservationDialog({ spot, onClose, onSave }) {
   const delta = rate != null ? priceCents(rate, hours - (spot.reservedHours ?? hours)) : 0;
   const newFee = Math.max(0, (spot.reservedAmountCents ?? 0) + delta);
 
-  /**
-   * @description
-   * Handle the form submission to save the changes to the reservation.
-   * Validates the arrival time, computes the changes, and calls the onSave function.
-   * 
-   * @param {Event} e - The form submission event.
-   * @returns {Promise<void>} A promise that resolves when the save operation is complete or fails.
-   */
   async function save(e) {
-    e.preventDefault(); // Prevent the default form submission behavior.
-    // Validate the arrival time before proceeding.
-    // If the arrival time is invalid, set an error and exit early.
+    e.preventDefault();
     if (!when || Number.isNaN(when.getTime())) return setError('Choose an arrival time.');
-    const changes = {}; // Initialize an empty object to store the changes to the reservation.
-    // Check if the arrival time has changed and update the changes object accordingly.
+    const changes = {};
     if (toLocalInput(when) !== toLocalInput(new Date(spot.reservedForIso))) changes.reservedFor = when.toISOString();
-    // Check if the length of stay has changed and update the changes object accordingly.
     if (hours !== spot.reservedHours) changes.hours = hours;
-    // Check if there are any changes to save.
-    // If no changes were made, close the modal without saving.
     if (!Object.keys(changes).length) return onClose();
-    setBusy(true); // Indicate that the save operation is in progress.
+    setBusy(true);
     try {
-    // Attempt to save the changes to the reservation.
-    // If the save operation fails, set an error and indicate that the save operation is no longer in progress.
       await onSave(changes);
-      onClose(); // Close the modal after successfully saving the changes.
+      onClose();
     } catch (err) {
-      setError(err.message); // Set the error message to indicate that the save operation failed.
-      setBusy(false); // Indicate that the save operation is no longer in progress.
+      setError(err.message);
+      setBusy(false);
     }
   }
 
-  // Render the modal for editing the reservation.
   return (
     <Modal open title={`Edit reservation · ${spot.id}`} onClose={() => !busy && onClose()}>
       <form className="auth-form" onSubmit={save} noValidate>

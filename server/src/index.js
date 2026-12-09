@@ -18,7 +18,13 @@ app.disable('x-powered-by'); // Disable the X-Powered-By header in responses
 // Check if the server is behind a proxy and set the trust proxy option accordingly.
 if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
 
-app.use(express.json({ limit: '20kb' })); // Parse JSON request bodies with a 20kb limit
+// Allow larger request bodies for profile picture uploads.
+const smallJson = express.json({ limit: '20kb' });
+const avatarJson = express.json({ limit: '450kb' });
+
+app.use((req, res, next) =>
+  (req.path === '/api/auth/me/avatar' ? avatarJson : smallJson)(req, res, next)
+);
 app.use(cookieParser()); // Parse cookies in incoming requests
 
 
@@ -83,7 +89,17 @@ app.use((err, _req, res, _next) => {
         : 'The database is not reachable. Check server/.env and run `npm run db:check`.',
     });
   }
+if (err.type === 'entity.too.large') {
+  return res.status(413).json({
+    error: 'That upload is too large. Try a smaller picture.'
+  });
+}
 
+if (err.type === 'entity.parse.failed') {
+  return res.status(400).json({
+    error: 'The request was not valid JSON.'
+  });
+}
   const status = err.status || err.statusCode || 500;
   // Check if the error is a server-side error and log it.
   // This helps in debugging and monitoring server-side issues.

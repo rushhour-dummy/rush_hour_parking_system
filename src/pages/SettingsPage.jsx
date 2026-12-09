@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { isStaff, useAuth } from '../auth.jsx';
+import AccountTabs from '../components/AccountTabs.jsx';
 import MyCars from '../components/MyCars.jsx';
 import { useParkingStore } from '../parking.jsx';
-import { useSettings } from '../settings.jsx';
+import { THEMES, useSettings } from '../settings.jsx';
 
 // Customers: My cars, default level, display and their notifications.
 // Attendants: display and notifications.
 // Admins: the same; lot details and layout are on the Manage Parking Lot page.
-export default function SettingsPage() {
+export default function SettingsPage({ onOpenView }) {
   const { user } = useAuth();
   const staff = isStaff(user);
   const { settings, updateSettings, resetSettings } = useSettings();
@@ -34,6 +35,12 @@ export default function SettingsPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // The theme applies and saves straight away, so people can see it before deciding.
+  function pickTheme(id) {
+    setForm((f) => ({ ...f, theme: id }));
+    updateSettings({ theme: id });
   }
 
   function handleReset() {
@@ -63,6 +70,7 @@ export default function SettingsPage() {
         <div className="muted small">Account</div>
         <h1>Settings</h1>
       </header>
+      <AccountTabs current="settings" onOpenView={onOpenView} />
 
       {/* Customers manage the plates they can check in and reserve with. */}
       {!staff && <MyCars />}
@@ -78,6 +86,17 @@ export default function SettingsPage() {
 
         <section className="card form-card">
           <h2>Display</h2>
+          <fieldset className="theme-options">
+            <legend>Theme</legend>
+            {THEMES.map((t) => (
+              <label key={t.id} className="theme-option">
+                <input type="radio" name="theme" value={t.id} checked={form.theme === t.id} onChange={() => pickTheme(t.id)} />
+                <ThemePreview theme={t} />
+                <span className="theme-option-name">{t.name}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="muted small field-hint">The theme changes right away and is saved on this device.</p>
           <fieldset className="radio-group">
             <legend>Time format</legend>
             <label className="check">
@@ -139,5 +158,40 @@ export default function SettingsPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+// A small sample of a theme: the side panel, a card with text, and open/reserved spot colours.
+function ThemePreview({ theme }) {
+  if (theme.id === 'system') {
+    const light = THEMES.find((t) => t.id === 'classic').preview;
+    const dark = THEMES.find((t) => t.id === 'dark').preview;
+    return (
+      <span className="theme-preview" aria-hidden="true">
+        <PreviewHalf p={light} />
+        <PreviewHalf p={dark} />
+      </span>
+    );
+  }
+  return (
+    <span className="theme-preview" aria-hidden="true">
+      <PreviewHalf p={theme.preview} wide />
+    </span>
+  );
+}
+
+function PreviewHalf({ p, wide }) {
+  return (
+    <span style={{ display: 'flex', flex: 1, background: p.ground }}>
+      <span className="tp-nav" style={{ background: p.nav, width: wide ? '28%' : '22%' }} />
+      <span className="tp-body">
+        <span className="tp-line" style={{ background: p.ink, width: '70%' }} />
+        <span className="tp-line" style={{ background: p.accent, width: '45%' }} />
+        <span className="tp-dots">
+          <span className="tp-dot" style={{ background: p.free, boxShadow: `inset 0 0 0 1px ${p.ink}33` }} />
+          <span className="tp-dot" style={{ background: p.res, boxShadow: `inset 0 0 0 1px ${p.ink}33` }} />
+        </span>
+      </span>
+    </span>
   );
 }

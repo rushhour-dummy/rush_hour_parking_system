@@ -9,21 +9,16 @@ export default function AccountCard({ timeFormat }) {
   const [account, setAccount] = useState(null);
   const [error, setError] = useState('');
 
-  // Fetch the account data from the API when the component mounts.
   useEffect(() => {
     api('/me/account')
       .then(setAccount)
-      .catch((err) => setError(err.message)); // Set the error state if the API call fails.
+      .catch((err) => setError(err.message));
   }, []);
 
-  // Define the status labels and a function to generate the transaction title.
   const STATUS = { pending: 'Pending', processed: 'Processed', failed: 'Failed', cancelled: 'Cancelled' };
-  
-  // Generate the title for a transaction based on its type and reason.
   const title = (t) =>
     t.type === 'charge' ? (t.reason === 'no_show' ? 'Missed reservation' : t.reason === 'extension' ? 'Extra time' : 'Reservation payment') : t.type[0].toUpperCase() + t.type.slice(1);
 
-  // Render the account card with balance and transaction list.
   return (
     <section className="card form-card" aria-labelledby="account-title">
       <div className="charges-head">
